@@ -249,9 +249,9 @@ function App() {
                         <h3 className={`text-sm font-bold truncate mb-1 ${sessionId === session.id ? 'text-indigo-900' : 'text-slate-700'}`}>
                           {session.title || '無題の事例'}
                         </h3>
-                        <p className="text-[10px] text-slate-400 flex items-center gap-1">
-                           <Clock className="w-3 h-3" />
-                           {new Date(session.updatedAt).toLocaleDateString()} {new Date(session.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        <p className="text-[10px] text-slate-400 flex items-center gap-1 whitespace-nowrap">
+                           <Clock className="w-3 h-3 shrink-0" />
+                           <span className="truncate">{new Date(session.updatedAt).toLocaleDateString()} {new Date(session.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
                         </p>
                       </div>
 
