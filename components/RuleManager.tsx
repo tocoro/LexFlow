@@ -230,8 +230,8 @@ export const RuleManager: React.FC<RuleManagerProps> = ({
 
         {rules.length === 0 && (
           <div className="h-32 flex flex-col items-center justify-center text-slate-400 opacity-50">
-            <BookMarked className="w-8 h-8 mb-2" />
-            <p className="text-xs text-center">ルールを登録して<br/>RAG検索に活用</p>
+            <BookMarked className="w-8 h-8 mb-2 shrink-0" />
+            <p className="text-xs text-center whitespace-nowrap">ルールを登録して<br/>RAG検索に活用</p>
           </div>
         )}
       </div>
