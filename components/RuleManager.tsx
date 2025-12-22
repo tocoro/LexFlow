@@ -101,15 +101,6 @@ export const RuleManager: React.FC<RuleManagerProps> = ({
 
   return (
     <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-        <div className="flex items-center gap-2 text-slate-700">
-          <BookMarked className="w-4 h-4" />
-          <span className="text-xs font-bold uppercase tracking-wider">ルールライブラリ</span>
-        </div>
-        <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{rules.length}</span>
-      </div>
-
       {/* Add/Edit Form */}
       {isAdding ? (
         <div className="p-3 border-b border-slate-200 bg-white space-y-2">
