@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { StructureState, LogicNode, NodeType, StructureSessionData, UnifiedProjectData } from '../types';
 import { decomposeTextToStructure, recompileStructureToText, analyzeLegalText, generateLegalVisualization } from '../services/geminiService';
@@ -50,6 +50,53 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
   
   // Maximize State
   const [maximizedPanel, setMaximizedPanel] = useState<'INPUT' | 'STRUCTURE' | 'OUTPUT' | null>(null);
+
+  // Resize State
+  const [leftRatio, setLeftRatio] = useState(0.55);
+  const [isResizing, setIsResizing] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const startResizing = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+  }, []);
+
+  const stopResizing = useCallback(() => {
+    setIsResizing(false);
+  }, []);
+
+  const resize = useCallback((e: MouseEvent) => {
+    if (isResizing && containerRef.current) {
+      const containerRect = containerRef.current.getBoundingClientRect();
+      // Calculate offset relative to container
+      const newWidth = e.clientX - containerRect.left;
+      // Convert to ratio
+      const ratio = newWidth / containerRect.width;
+      // Clamp (min 20%, max 80%)
+      const clamped = Math.max(0.2, Math.min(0.8, ratio));
+      setLeftRatio(clamped);
+    }
+  }, [isResizing]);
+
+  useEffect(() => {
+    if (isResizing) {
+      window.addEventListener('mousemove', resize);
+      window.addEventListener('mouseup', stopResizing);
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none'; // Prevent text selection
+    } else {
+      window.removeEventListener('mousemove', resize);
+      window.removeEventListener('mouseup', stopResizing);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    }
+    return () => {
+      window.removeEventListener('mousemove', resize);
+      window.removeEventListener('mouseup', stopResizing);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [isResizing, resize, stopResizing]);
 
   // Load Session and set initial list
   useEffect(() => {
@@ -462,7 +509,7 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
          </button>
       </div>
 
-      <div className="flex flex-1 gap-4 p-4 md:p-6 overflow-hidden relative">
+      <div ref={containerRef} className="flex flex-1 gap-4 p-4 md:p-6 overflow-hidden relative">
       
       {/* Error Toast */}
       {error && (
@@ -476,10 +523,15 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
       )}
 
       {/* LEFT PANE: Input & Structure */}
-      <div className={`
-        flex-col gap-4 min-w-0 transition-all duration-300
-        ${(maximizedPanel && maximizedPanel !== 'INPUT' && maximizedPanel !== 'STRUCTURE') ? 'hidden' : 'flex flex-1'}
-      `}>
+      <div 
+        className={`
+          flex-col gap-4 min-w-0 transition-all duration-300
+          ${(maximizedPanel && maximizedPanel !== 'INPUT' && maximizedPanel !== 'STRUCTURE') ? 'hidden' : 'flex'}
+        `}
+        style={{
+            flex: maximizedPanel ? '1 1 0%' : `0 0 ${leftRatio * 100}%`
+        }}
+      >
         
         {/* Input Card */}
         <div className={`
@@ -595,18 +647,21 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
         </div>
       </div>
 
-      {/* CENTER ACTIONS (Desktop only) */}
-      <div className={`
-        flex-col justify-center items-center gap-2 transition-all duration-300
-        ${maximizedPanel ? 'hidden' : 'hidden md:flex'}
-      `}>
-          <ArrowRight className="text-slate-300 w-5 h-5" />
+      {/* CENTER ACTIONS (Resizer) */}
+      <div 
+        onMouseDown={startResizing}
+        className={`
+          flex-col justify-center items-center gap-2 transition-all duration-300 cursor-col-resize w-4 hover:bg-slate-200/50 rounded z-10
+          ${maximizedPanel ? 'hidden' : 'hidden md:flex'}
+        `}
+      >
+          <ArrowRight className="text-slate-300 w-5 h-5 pointer-events-none" />
       </div>
 
       {/* RIGHT PANE: Output (Tabs) */}
       <div className={`
         bg-white rounded-xl shadow-sm border border-slate-200 flex-col overflow-hidden min-w-0 transition-all duration-300
-        ${(maximizedPanel && maximizedPanel !== 'OUTPUT') ? 'hidden' : 'flex flex-1 md:max-w-md'}
+        ${(maximizedPanel && maximizedPanel !== 'OUTPUT') ? 'hidden' : 'flex flex-1'}
       `}>
         <div className="border-b border-slate-200 flex shrink-0 items-center pr-2">
           <div className="flex-1 flex">
