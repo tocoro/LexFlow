@@ -230,7 +230,7 @@ function App() {
                 )}
               </button>
               {isHistoryOpen && isCasesExpanded && (
-                <div className="max-h-[40vh] overflow-y-auto p-3 space-y-2 bg-white">
+                <div className="max-h-[40vh] overflow-y-auto p-3 space-y-2 bg-white scrollbar-hide">
                   {historyList.map(session => (
                     <div
                       key={session.id}
