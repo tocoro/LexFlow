@@ -203,7 +203,7 @@ function App() {
             {/* Toggle Button */}
             <button
               onClick={() => setIsHistoryOpen(!isHistoryOpen)}
-              className="p-3 border-b border-slate-200 hover:bg-slate-50 transition-colors flex items-center justify-center shrink-0"
+              className="p-3 border-b border-slate-200 hover:bg-slate-50 transition-colors flex items-center justify-start shrink-0"
               title={isHistoryOpen ? "サイドバーを閉じる" : "サイドバーを開く"}
             >
               <ChevronRight className={`w-5 h-5 text-slate-400 transition-transform duration-300 shrink-0 ${isHistoryOpen ? 'rotate-180' : ''}`} />
@@ -213,7 +213,7 @@ function App() {
             <div className="border-b border-slate-200 overflow-hidden">
               <button
                 onClick={() => isHistoryOpen ? setIsCasesExpanded(!isCasesExpanded) : setIsHistoryOpen(true)}
-                className={`w-full flex items-center bg-slate-50 hover:bg-slate-100 transition-colors overflow-hidden ${isHistoryOpen ? 'p-4 justify-between' : 'p-3 justify-center'}`}
+                className={`w-full flex items-center bg-slate-50 hover:bg-slate-100 transition-colors overflow-hidden ${isHistoryOpen ? 'p-4 justify-between' : 'p-3 justify-start'}`}
                 title="保存された事例"
               >
                 <div className="flex items-center gap-2 text-slate-700">
@@ -288,7 +288,7 @@ function App() {
             <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
               <button
                 onClick={() => isHistoryOpen ? setIsRulesExpanded(!isRulesExpanded) : setIsHistoryOpen(true)}
-                className={`w-full flex items-center bg-slate-50 hover:bg-slate-100 transition-colors border-b border-slate-200 shrink-0 overflow-hidden ${isHistoryOpen ? 'p-4 justify-between' : 'p-3 justify-center'}`}
+                className={`w-full flex items-center bg-slate-50 hover:bg-slate-100 transition-colors border-b border-slate-200 shrink-0 overflow-hidden ${isHistoryOpen ? 'p-4 justify-between' : 'p-3 justify-start'}`}
                 title="ルールライブラリ"
               >
                 <div className="flex items-center gap-2 text-slate-700">
