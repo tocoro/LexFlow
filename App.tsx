@@ -5,7 +5,7 @@ import { StructureLab } from './components/StructureLab';
 import { RuleManager } from './components/RuleManager';
 import { AppMode, SavedSession, UnifiedProjectData, StructureSessionData, RegisteredRule } from './types';
 import { getSessions, createSessionId, saveSession, deleteSession, updateSessionTitle, getSession, getRules } from './services/storageService';
-import { MessageSquareText, Trash2, Clock, Edit2, Archive, FileText, ChevronDown, ChevronRight } from 'lucide-react';
+import { MessageSquareText, Trash2, Clock, Edit2, Archive, FileText, ChevronDown, ChevronRight, BookMarked } from 'lucide-react';
 
 const INITIAL_STRUCTURE_STATE = {
     rootNode: null,
@@ -185,38 +185,50 @@ function App() {
 
   return (
     <div className="h-screen flex flex-col bg-slate-50 overflow-hidden">
-      <Header 
-        currentMode={mode} 
-        onSwitchMode={handleSwitchTab} 
+      <Header
+        currentMode={mode}
+        onSwitchMode={handleSwitchTab}
         onCreateNew={handleCreateNew}
-        toggleHistory={() => setIsHistoryOpen(!isHistoryOpen)}
-        isHistoryOpen={isHistoryOpen}
       />
       
       <div className="flex flex-1 overflow-hidden relative">
-        {/* History Sidebar (Drawer) */}
-        <aside 
+        {/* Sidebar - Collapsed (Icon) / Expanded (Full) */}
+        <aside
           className={`
-            absolute md:static inset-y-0 left-0 z-30
-            w-72 bg-white border-r border-slate-200 transform transition-transform duration-300 ease-in-out
-            ${isHistoryOpen ? 'translate-x-0 shadow-xl md:shadow-none' : '-translate-x-full md:w-0 md:border-none'}
+            relative z-30 bg-white border-r border-slate-200 transition-all duration-300 ease-in-out shrink-0
+            ${isHistoryOpen ? 'w-72' : 'w-12'}
           `}
         >
           <div className="h-full flex flex-col overflow-hidden">
+            {/* Toggle Button */}
+            <button
+              onClick={() => setIsHistoryOpen(!isHistoryOpen)}
+              className="p-3 border-b border-slate-200 hover:bg-slate-50 transition-colors flex items-center gap-2 shrink-0"
+              title={isHistoryOpen ? "サイドバーを閉じる" : "サイドバーを開く"}
+            >
+              <ChevronRight className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${isHistoryOpen ? 'rotate-180' : ''}`} />
+              {isHistoryOpen && <span className="text-xs font-bold text-slate-600">閉じる</span>}
+            </button>
+
             {/* Cases Section (Accordion) */}
             <div className="border-b border-slate-200">
               <button
-                onClick={() => setIsCasesExpanded(!isCasesExpanded)}
-                className="w-full p-4 flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition-colors"
+                onClick={() => isHistoryOpen ? setIsCasesExpanded(!isCasesExpanded) : setIsHistoryOpen(true)}
+                className={`w-full flex items-center bg-slate-50 hover:bg-slate-100 transition-colors ${isHistoryOpen ? 'p-4 justify-between' : 'p-3 justify-center'}`}
+                title="保存された事例"
               >
                 <div className="flex items-center gap-2 text-slate-700">
                   <Archive className="w-4 h-4" />
-                  <span className="text-xs font-bold uppercase tracking-wider">保存された事例</span>
-                  <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{historyList.length}</span>
+                  {isHistoryOpen && (
+                    <>
+                      <span className="text-xs font-bold uppercase tracking-wider">保存された事例</span>
+                      <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{historyList.length}</span>
+                    </>
+                  )}
                 </div>
-                {isCasesExpanded ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+                {isHistoryOpen && (isCasesExpanded ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />)}
               </button>
-              {isCasesExpanded && (
+              {isHistoryOpen && isCasesExpanded && (
                 <div className="max-h-[40vh] overflow-y-auto p-3 space-y-2 bg-white">
                   {historyList.map(session => (
                     <div
@@ -274,21 +286,27 @@ function App() {
             {/* Rules Section (Accordion) */}
             <div className="flex-1 flex flex-col min-h-0">
               <button
-                onClick={() => setIsRulesExpanded(!isRulesExpanded)}
-                className="w-full p-4 flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition-colors border-b border-slate-200 shrink-0"
+                onClick={() => isHistoryOpen ? setIsRulesExpanded(!isRulesExpanded) : setIsHistoryOpen(true)}
+                className={`w-full flex items-center bg-slate-50 hover:bg-slate-100 transition-colors border-b border-slate-200 shrink-0 ${isHistoryOpen ? 'p-4 justify-between' : 'p-3 justify-center'}`}
+                title="ルールライブラリ"
               >
                 <div className="flex items-center gap-2 text-slate-700">
-                  <span className="text-xs font-bold uppercase tracking-wider">ルールライブラリ</span>
-                  <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{rulesList.length}</span>
-                  {selectedRuleIds.length > 0 && (
-                    <span className="text-[10px] text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full">
-                      {selectedRuleIds.length}件選択中
-                    </span>
+                  <BookMarked className="w-4 h-4" />
+                  {isHistoryOpen && (
+                    <>
+                      <span className="text-xs font-bold uppercase tracking-wider">ルールライブラリ</span>
+                      <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{rulesList.length}</span>
+                      {selectedRuleIds.length > 0 && (
+                        <span className="text-[10px] text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full">
+                          {selectedRuleIds.length}件選択中
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
-                {isRulesExpanded ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+                {isHistoryOpen && (isRulesExpanded ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />)}
               </button>
-              {isRulesExpanded && (
+              {isHistoryOpen && isRulesExpanded && (
                 <div className="flex-1 overflow-hidden">
                   <RuleManager
                     rules={rulesList}

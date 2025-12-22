@@ -1,16 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Scale, GitBranch, MessageSquareText, Key, Library, Plus, Network } from 'lucide-react';
+import { Scale, MessageSquareText, Key, Plus, Network } from 'lucide-react';
 import { AppMode } from '../types';
 
 interface HeaderProps {
   currentMode: AppMode;
   onSwitchMode: (mode: AppMode) => void;
   onCreateNew: () => void;
-  toggleHistory: () => void;
-  isHistoryOpen: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ currentMode, onSwitchMode, onCreateNew, toggleHistory, isHistoryOpen }) => {
+export const Header: React.FC<HeaderProps> = ({ currentMode, onSwitchMode, onCreateNew }) => {
   const [apiKey, setApiKey] = useState('');
   const [showInput, setShowInput] = useState(false);
 
@@ -29,19 +27,11 @@ export const Header: React.FC<HeaderProps> = ({ currentMode, onSwitchMode, onCre
   return (
     <header className="bg-white border-b border-slate-200 px-4 md:px-6 py-3 flex items-center justify-between shrink-0 z-20 relative">
       <div className="flex items-center gap-3">
-        <button 
-          onClick={toggleHistory}
-          className={`p-2 rounded-lg transition-colors flex items-center gap-2 ${isHistoryOpen ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:bg-slate-50'}`}
-          title="事例ライブラリを表示"
-        >
-          <Library className="w-5 h-5" />
-          <span className="text-xs font-bold hidden sm:block">事例一覧</span>
-        </button>
-        <div className="flex items-center gap-2 hidden md:flex ml-2">
+        <div className="flex items-center gap-2">
           <div className="bg-slate-900 p-1.5 rounded-lg">
             <Scale className="w-4 h-4 text-white" />
           </div>
-          <div>
+          <div className="hidden md:block">
             <h1 className="text-sm font-bold text-slate-900 tracking-tight leading-none">LexFlow</h1>
           </div>
         </div>

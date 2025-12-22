@@ -546,9 +546,9 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
         <div className="flex flex-col h-full overflow-hidden bg-slate-50">
              {/* Show Tab Bar for consistency/add button */}
             <div className="flex items-center gap-1 px-4 pt-3 border-b border-slate-200 overflow-x-auto shrink-0 bg-white shadow-sm z-10">
-                 <button 
+                 <button
                    onClick={handleCreateNewTab}
-                   className="ml-1 p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors flex items-center gap-2"
+                   className="p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors flex items-center gap-2"
                    title="新しい解析タブを追加"
                  >
                      <Plus className="w-4 h-4" />
