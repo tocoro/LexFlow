@@ -1,0 +1,5 @@
+{
+  "name": "LexFlow",
+  "description": "A legal thinking tool allowing non-experts to consult law via AI and engineer legal texts through structural node manipulation.",
+  "requestFramePermissions": []
+}
