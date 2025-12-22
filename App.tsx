@@ -207,7 +207,7 @@ function App() {
               title={isHistoryOpen ? "サイドバーを閉じる" : "サイドバーを開く"}
             >
               <ChevronRight className={`w-5 h-5 text-slate-400 transition-transform duration-300 shrink-0 ${isHistoryOpen ? 'rotate-180' : ''}`} />
-              {isHistoryOpen && <span className="text-xs font-bold text-slate-600 whitespace-nowrap">閉じる</span>}
+              <span className={`text-xs font-bold text-slate-600 whitespace-nowrap transition-opacity duration-200 ${isHistoryOpen ? 'opacity-100 delay-150' : 'opacity-0'}`}>閉じる</span>
             </button>
 
             {/* Cases Section (Accordion) */}
@@ -219,14 +219,12 @@ function App() {
               >
                 <div className="flex items-center gap-2 text-slate-700 min-w-0 overflow-hidden">
                   <Archive className="w-4 h-4 shrink-0" />
-                  {isHistoryOpen && (
-                    <>
-                      <span className="text-xs font-bold uppercase tracking-wider whitespace-nowrap">保存された事例</span>
-                      <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full shrink-0">{historyList.length}</span>
-                    </>
-                  )}
+                  <span className={`text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-opacity duration-200 ${isHistoryOpen ? 'opacity-100 delay-150' : 'opacity-0'}`}>保存された事例</span>
+                  <span className={`text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full shrink-0 transition-opacity duration-200 ${isHistoryOpen ? 'opacity-100 delay-150' : 'opacity-0'}`}>{historyList.length}</span>
                 </div>
-                {isHistoryOpen && (isCasesExpanded ? <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />)}
+                <div className={`transition-opacity duration-200 ${isHistoryOpen ? 'opacity-100 delay-150' : 'opacity-0'}`}>
+                  {isCasesExpanded ? <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />}
+                </div>
               </button>
               {isHistoryOpen && isCasesExpanded && (
                 <div className="max-h-[40vh] overflow-y-auto p-3 space-y-2 bg-white">
@@ -292,19 +290,17 @@ function App() {
               >
                 <div className="flex items-center gap-2 text-slate-700 min-w-0 overflow-hidden">
                   <BookMarked className="w-4 h-4 shrink-0" />
-                  {isHistoryOpen && (
-                    <>
-                      <span className="text-xs font-bold uppercase tracking-wider whitespace-nowrap">ルールライブラリ</span>
-                      <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full shrink-0">{rulesList.length}</span>
-                      {selectedRuleIds.length > 0 && (
-                        <span className="text-[10px] text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
-                          {selectedRuleIds.length}件選択中
-                        </span>
-                      )}
-                    </>
+                  <span className={`text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-opacity duration-200 ${isHistoryOpen ? 'opacity-100 delay-150' : 'opacity-0'}`}>ルールライブラリ</span>
+                  <span className={`text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full shrink-0 transition-opacity duration-200 ${isHistoryOpen ? 'opacity-100 delay-150' : 'opacity-0'}`}>{rulesList.length}</span>
+                  {selectedRuleIds.length > 0 && (
+                    <span className={`text-[10px] text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap transition-opacity duration-200 ${isHistoryOpen ? 'opacity-100 delay-150' : 'opacity-0'}`}>
+                      {selectedRuleIds.length}件選択中
+                    </span>
                   )}
                 </div>
-                {isHistoryOpen && (isRulesExpanded ? <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />)}
+                <div className={`transition-opacity duration-200 ${isHistoryOpen ? 'opacity-100 delay-150' : 'opacity-0'}`}>
+                  {isRulesExpanded ? <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />}
+                </div>
               </button>
               {isHistoryOpen && isRulesExpanded && (
                 <div className="flex-1 overflow-hidden">
