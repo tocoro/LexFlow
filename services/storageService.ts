@@ -77,29 +77,37 @@ export const saveSession = (id: string, type: SessionType, data: any, title?: st
   let displayTitle = title;
   
   // If no title provided, check if we can reuse existing or generate from content
-  if (!displayTitle) {
-      if (existingIndex >= 0) {
-          displayTitle = sessions[existingIndex].title;
-      }
-      
-      // If still "New Session" or undefined, try to generate from content
-      if (!displayTitle || displayTitle === 'New Session' || displayTitle === '新しい相談' || displayTitle === '新しいプロジェクト') {
-         if (data.messages && data.messages.length > 0) {
-             const firstUserMsg = data.messages.find((m: any) => m.role === 'user');
-             if (firstUserMsg) {
-                 displayTitle = firstUserMsg.content.substring(0, 30) + (firstUserMsg.content.length > 30 ? '...' : '');
-             }
-         } else if (data.structures && data.structures.length > 0) {
-             // Look for first structure with text
-             const firstStruct = data.structures.find((s: any) => s.rawText);
-             if (firstStruct) {
-                 displayTitle = firstStruct.rawText.substring(0, 30).replace(/\n/g, ' ') + (firstStruct.rawText.length > 30 ? '...' : '');
-             }
+  // We prioritize the existing title if the passed title is undefined.
+  if (!displayTitle && existingIndex >= 0) {
+      displayTitle = sessions[existingIndex].title;
+  }
+  
+  // Check if the current title (either passed or existing) is a placeholder.
+  // If so, attempt to generate a better title from the content.
+  const isPlaceholder = !displayTitle || 
+                        displayTitle === 'New Session' || 
+                        displayTitle === '新しい相談' || 
+                        displayTitle === '新しいプロジェクト' || 
+                        displayTitle === '新しい相談事例';
+
+  if (isPlaceholder) {
+     if (data.messages && data.messages.length > 0) {
+         const firstUserMsg = data.messages.find((m: any) => m.role === 'user');
+         if (firstUserMsg && firstUserMsg.content) {
+             const cleanContent = firstUserMsg.content.replace(/\s+/g, ' ').trim();
+             displayTitle = cleanContent.substring(0, 30) + (cleanContent.length > 30 ? '...' : '');
          }
-      }
+     } else if (data.structures && data.structures.length > 0) {
+         // Look for first structure with text
+         const firstStruct = data.structures.find((s: any) => s.rawText);
+         if (firstStruct && firstStruct.rawText) {
+             const cleanContent = firstStruct.rawText.replace(/\s+/g, ' ').trim();
+             displayTitle = cleanContent.substring(0, 30) + (cleanContent.length > 30 ? '...' : '');
+         }
+     }
   }
 
-  const finalTitle = displayTitle || '新しいプロジェクト';
+  const finalTitle = displayTitle || '新しい相談事例';
 
   const newMeta: SavedSession = {
     id,
