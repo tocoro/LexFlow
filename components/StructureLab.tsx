@@ -8,8 +8,8 @@ import { NodeItem } from './NodeItem';
 import { VisualStructureEditor } from './VisualStructureEditor';
 import { ArrowRight, RefreshCw, FileText, Network, ChevronRight, AlertTriangle, XCircle, Loader2, Lightbulb, MessageCircle, GitPullRequest, Link, Sparkles, Image as ImageIcon, ListTree, Workflow, Maximize2, Minimize2, Plus, X } from 'lucide-react';
 
-const INITIAL_TEXT = `民法第709条（不法行為による損害賠償）
-故意又は過失によって他人の権利又は法律上保護される利益を侵害した者は、これによって生じた損害を賠償する責任を負う。`;
+// Default is empty now, 709 is used as placeholder only
+const INITIAL_TEXT = ``;
 
 const INITIAL_STRUCTURE_STATE: StructureState = {
     rawText: INITIAL_TEXT,
@@ -103,8 +103,15 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
     loadStructures();
   }, [sessionId]);
 
-  // Load specific structure when activeId changes
+  // Load specific structure when activeId changes or list updates
   useEffect(() => {
+      // Vital check: If the parent passed an ID that we don't have yet, we must reload the list.
+      // This happens when App.tsx adds a new tab (e.g. from Chat analysis) and switches context.
+      if (activeStructureId && structuresList.length > 0 && !structuresList.find(s => s.id === activeStructureId)) {
+          loadStructures();
+          return;
+      }
+
       if (structuresList.length === 0) return;
 
       const targetId = activeStructureId || structuresList[0].id;
@@ -140,15 +147,17 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
     const structs = session?.data?.structures || [];
     
     if (structs.length === 0) {
-        // Init default if none
-        const defaultId = createSessionId();
-        const defaultStruct: StructureSessionData = {
+         setStructuresList([]);
+         onActiveIdChange('');
+         
+         // Create default if completely new session
+         const defaultId = createSessionId();
+         const defaultStruct: StructureSessionData = {
             id: defaultId,
-            title: '構造解析 1',
+            title: '新規解析',
             createdAt: Date.now(),
             ...INITIAL_STRUCTURE_STATE
         };
-        // Update session with new structure list
         const newData: UnifiedProjectData = { 
             ...(session?.data || { messages: [] }), 
             structures: [defaultStruct] 
@@ -156,11 +165,15 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
         saveSession(sessionId, 'PROJECT', newData);
         setStructuresList([defaultStruct]);
         onActiveIdChange(defaultId);
+        
     } else {
         setStructuresList(structs);
-        // If no active ID is passed, default to the last one (most recent usually)
-        if (!activeStructureId && structs.length > 0) {
+        if (activeStructureId && structs.some((s: StructureSessionData) => s.id === activeStructureId)) {
+            // Valid active ID
+        } else if (!activeStructureId && structs.length > 0) {
             onActiveIdChange(structs[structs.length - 1].id);
+        } else if (activeStructureId && !structs.find((s: StructureSessionData) => s.id === activeStructureId)) {
+             onActiveIdChange(structs.length > 0 ? structs[0].id : '');
         }
     }
   };
@@ -188,19 +201,13 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
 
       const timer = setTimeout(() => {
           const session = getSession(sessionId);
-          // Safety check: ensure we are not saving into a void
           if (session) {
              const currentStructures = session.data?.structures || [];
-             // If the active structure was deleted while we were waiting, we shouldn't save it back.
-             // We check if the ID still exists in the latest storage data.
+             // Check if active structure still exists in storage (wasn't deleted)
              const existsInStorage = currentStructures.some((s: StructureSessionData) => s.id === activeStructureId);
              
              if (existsInStorage || currentStructures.length === 0) {
-                 // Update the specific structure
                  const newStructures = currentStructures.map((s: StructureSessionData) => s.id === activeStructureId ? saveData : s);
-                 // If it was empty (new session init case), we might need to push it? 
-                 // No, loadStructures handles initialization.
-                 
                  const newData = { ...session.data, structures: newStructures };
                  saveSession(sessionId, 'PROJECT', newData, session.title);
                  setStructuresList(newStructures);
@@ -235,38 +242,41 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
       e.stopPropagation();
       if (!confirm('このタブを閉じますか？データは削除されます。')) return;
       
-      const session = getSession(sessionId);
-      const currentStructures = session?.data?.structures || structuresList;
+      // 1. Calculate new list from STATE (to ensure visual consistency)
+      const newStructures = structuresList.filter(s => s.id !== id);
       
-      const newStructures = currentStructures.filter((s: StructureSessionData) => s.id !== id);
-      
-      // If we deleted the last remaining tab, create a new default one
-      if (newStructures.length === 0) {
-          const defaultId = createSessionId();
-          newStructures.push({
-               id: defaultId,
-               title: '構造解析 1',
-               createdAt: Date.now(),
-               ...INITIAL_STRUCTURE_STATE
-          });
+      // 2. Determine next active ID if we are closing the active one
+      let nextId = activeStructureId;
+      if (activeStructureId === id) {
+          if (newStructures.length === 0) {
+              nextId = '';
+          } else {
+              // Try to go to previous tab, or the first one available
+              const currentIndex = structuresList.findIndex(s => s.id === id);
+              const nextIndex = Math.max(0, currentIndex - 1);
+              if (newStructures[nextIndex]) {
+                  nextId = newStructures[nextIndex].id;
+              } else if (newStructures.length > 0) {
+                  nextId = newStructures[0].id;
+              }
+          }
       }
       
-      // Save updated list
+      // 3. Switch ID FIRST to prevent "active ID missing from list" issues during render
+      if (nextId !== activeStructureId) {
+          onActiveIdChange(nextId || '');
+      }
+
+      // 4. Update State and Storage
+      const session = getSession(sessionId);
       if (session) {
-          const newData = { ...session.data, structures: newStructures };
-          saveSession(sessionId, 'PROJECT', newData);
+          const currentData = session.data || { messages: [] };
+          // Use our filtered list as the source of truth
+          const newData = { ...currentData, structures: newStructures };
+          saveSession(sessionId, 'PROJECT', newData, session.title);
       }
       
       setStructuresList(newStructures);
-      
-      // Switch active tab if we closed the active one
-      if (activeStructureId === id) {
-          // Switch to the one before it, or the last one
-          const index = currentStructures.findIndex((s: StructureSessionData) => s.id === id);
-          const nextIndex = Math.max(0, index - 1);
-          const nextId = newStructures[Math.min(nextIndex, newStructures.length - 1)].id;
-          onActiveIdChange(nextId);
-      }
   };
 
   const handleDecompose = async () => {
@@ -469,6 +479,39 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
     }
   };
 
+  // Empty State
+  if (structuresList.length === 0) {
+      return (
+        <div className="flex flex-col h-full overflow-hidden bg-slate-50">
+             {/* Show Tab Bar for consistency/add button */}
+            <div className="flex items-center gap-1 px-4 pt-3 border-b border-slate-200 overflow-x-auto shrink-0 bg-white shadow-sm z-10">
+                 <button 
+                   onClick={handleCreateNewTab}
+                   className="ml-1 p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-indigo-600 transition-colors flex items-center gap-2"
+                   title="新しい解析タブを追加"
+                 >
+                     <Plus className="w-4 h-4" />
+                     <span className="text-xs font-bold">新しい解析を追加</span>
+                 </button>
+            </div>
+            <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-8">
+                <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center max-w-sm text-center">
+                    <Network className="w-16 h-16 mb-4 text-indigo-100" />
+                    <h3 className="text-lg font-bold text-slate-700 mb-2">解析タブがありません</h3>
+                    <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+                        現在開いている構造解析タブはありません。<br/>
+                        新しくタブを作成して、条文の構造解析を始めましょう。
+                    </p>
+                    <Button onClick={handleCreateNewTab}>
+                        <Plus className="w-4 h-4 mr-2" />
+                        新規作成
+                    </Button>
+                </div>
+            </div>
+        </div>
+      );
+  }
+
   return (
     <div className="flex flex-col h-full overflow-hidden bg-slate-50">
       
@@ -488,9 +531,14 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
                 <Network className={`w-3 h-3 ${activeStructureId === struct.id ? 'text-indigo-500' : 'opacity-50'}`} />
                 <span className="truncate flex-1">{struct.title || '無題'}</span>
                 
+                {/* Delete button: visible on hover OR if active */}
                 <button 
                   onClick={(e) => handleCloseTab(e, struct.id)}
-                  className={`p-0.5 rounded-full hover:bg-slate-200 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity ${structuresList.length === 1 ? 'hidden' : ''}`}
+                  className={`
+                    p-1.5 rounded-full hover:bg-rose-100 hover:text-rose-500 text-slate-300 transition-all z-20
+                    ${activeStructureId === struct.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}
+                  `}
+                  title="タブを閉じる"
                 >
                     <X className="w-3 h-3" />
                 </button>
@@ -570,7 +618,7 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
             className={`w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-100 outline-none font-serif leading-relaxed resize-none ${maximizedPanel === 'INPUT' ? 'flex-1' : 'h-32'}`}
             value={state.rawText}
             onChange={(e) => setState(prev => ({ ...prev, rawText: e.target.value }))}
-            placeholder="ここに条文や契約書の条項を貼り付けてください..."
+            placeholder={`例：\n民法第709条（不法行為による損害賠償）\n故意又は過失によって他人の権利又は法律上保護される利益を侵害した者は、これによって生じた損害を賠償する責任を負う。`}
           />
         </div>
 
@@ -816,9 +864,11 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
                       analysisType === 'EXTENSION' ? 'bg-rose-50/50 border-rose-100' :
                       'bg-slate-50/50 border-slate-100'
                     }`}>
-                      <ReactMarkdown className="text-slate-800 text-sm leading-relaxed">
-                        {analysisResult}
-                      </ReactMarkdown>
+                      <div className="text-slate-800 text-sm leading-relaxed">
+                        <ReactMarkdown>
+                          {analysisResult}
+                        </ReactMarkdown>
+                      </div>
                     </div>
                   </div>
               ) : (

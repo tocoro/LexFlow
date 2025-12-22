@@ -149,41 +149,42 @@ export const ConsultationPanel: React.FC<ConsultationPanelProps> = ({ sessionId,
                   msg.role === 'user' ? (
                     <div className="whitespace-pre-wrap">{msg.content}</div>
                   ) : (
-                    <ReactMarkdown 
-                      className="prose prose-slate prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0 prose-headings:text-slate-900 prose-headings:font-bold prose-a:text-blue-600 font-serif"
-                      components={{
-                        code({node, inline, className, children, ...props}: any) {
-                          const match = /language-(\w+)/.exec(className || '');
-                          const isLegalBlock = !inline && match && (match[1] === 'law' || match[1] === 'legal');
-                          
-                          if (isLegalBlock) {
-                            return (
-                              <div className="not-prose my-3 border border-slate-200 rounded-lg overflow-hidden bg-white shadow-sm">
-                                <div className="bg-slate-50 px-3 py-1.5 border-b border-slate-100 flex items-center justify-between">
-                                  <span className="text-xs font-bold text-slate-500 uppercase flex items-center gap-1">
-                                    <GitBranch className="w-3 h-3" />
-                                    参照条文
-                                  </span>
-                                  <button 
-                                    onClick={() => onAnalyze(String(children).trim())}
-                                    className="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2 py-1 rounded-md font-medium transition-colors flex items-center gap-1"
-                                  >
-                                    <GitBranch className="w-3 h-3" />
-                                    構造化ラボで解析
-                                  </button>
+                    <div className="prose prose-slate prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0 prose-headings:text-slate-900 prose-headings:font-bold prose-a:text-blue-600 font-serif">
+                      <ReactMarkdown 
+                        components={{
+                          code({node, inline, className, children, ...props}: any) {
+                            const match = /language-(\w+)/.exec(className || '');
+                            const isLegalBlock = !inline && match && (match[1] === 'law' || match[1] === 'legal');
+                            
+                            if (isLegalBlock) {
+                              return (
+                                <div className="not-prose my-3 border border-slate-200 rounded-lg overflow-hidden bg-white shadow-sm">
+                                  <div className="bg-slate-50 px-3 py-1.5 border-b border-slate-100 flex items-center justify-between">
+                                    <span className="text-xs font-bold text-slate-500 uppercase flex items-center gap-1">
+                                      <GitBranch className="w-3 h-3" />
+                                      参照条文
+                                    </span>
+                                    <button 
+                                      onClick={() => onAnalyze(String(children).trim())}
+                                      className="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2 py-1 rounded-md font-medium transition-colors flex items-center gap-1"
+                                    >
+                                      <GitBranch className="w-3 h-3" />
+                                      構造化ラボで解析
+                                    </button>
+                                  </div>
+                                  <div className="p-3 bg-slate-50/30 text-slate-800 text-sm font-serif leading-relaxed whitespace-pre-wrap">
+                                    {children}
+                                  </div>
                                 </div>
-                                <div className="p-3 bg-slate-50/30 text-slate-800 text-sm font-serif leading-relaxed whitespace-pre-wrap">
-                                  {children}
-                                </div>
-                              </div>
-                            );
+                              );
+                            }
+                            return <code className={className} {...props}>{children}</code>;
                           }
-                          return <code className={className} {...props}>{children}</code>;
-                        }
-                      }}
-                    >
-                      {msg.content}
-                    </ReactMarkdown>
+                        }}
+                      >
+                        {msg.content}
+                      </ReactMarkdown>
+                    </div>
                   )
                 )}
               </div>
