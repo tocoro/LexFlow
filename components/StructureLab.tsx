@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { StructureState, LogicNode, NodeType, StructureSessionData, UnifiedProjectData } from '../types';
-import { decomposeTextToStructure, recompileStructureToText, analyzeLegalText, generateLegalVisualization } from '../services/geminiService';
+import { StructureState, LogicNode, NodeType, StructureSessionData, UnifiedProjectData, RegisteredRule } from '../types';
+import { decomposeTextToStructure, recompileStructureToText, analyzeLegalText, generateLegalVisualization, compareRules, GeminiError } from '../services/geminiService';
 import { getSession, saveSession, createSessionId } from '../services/storageService';
 import { Button } from './Button';
 import { NodeItem } from './NodeItem';
 import { VisualStructureEditor } from './VisualStructureEditor';
-import { ArrowRight, RefreshCw, FileText, Network, ChevronRight, AlertTriangle, XCircle, Loader2, Lightbulb, MessageCircle, GitPullRequest, Link, Sparkles, Image as ImageIcon, ListTree, Workflow, Maximize2, Minimize2, Plus, X } from 'lucide-react';
+import { ArrowRight, RefreshCw, FileText, Network, ChevronRight, AlertTriangle, XCircle, Loader2, Lightbulb, MessageCircle, GitPullRequest, Link, Sparkles, Image as ImageIcon, ListTree, Workflow, Maximize2, Minimize2, Plus, X, BookOpen, Scale, GitCompare } from 'lucide-react';
 
 // Default is empty now, 709 is used as placeholder only
 const INITIAL_TEXT = ``;
@@ -27,63 +27,71 @@ interface StructureLabProps {
   sessionId: string;
   activeStructureId: string | null;
   onActiveIdChange: (id: string) => void;
+  availableRules?: RegisteredRule[];
 }
 
-export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStructureId, onActiveIdChange }) => {
+export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStructureId, onActiveIdChange, availableRules = [] }) => {
   // Current active structure data
   const [state, setState] = useState<StructureState>(INITIAL_STRUCTURE_STATE);
-  
+
   // List of all structures in this session
   const [structuresList, setStructuresList] = useState<StructureSessionData[]>([]);
-  
+
   const [error, setError] = useState<string | null>(null);
   const [progressStatus, setProgressStatus] = useState<string>('');
-  
+
   // State for toggling caption visibility
   const [hiddenCaptions, setHiddenCaptions] = useState<Set<number>>(new Set());
 
   // Analysis State
-  const [activeTab, setActiveTab] = useState<'engineer' | 'analyze' | 'visualize'>('engineer');
+  const [activeTab, setActiveTab] = useState<'engineer' | 'analyze' | 'visualize' | 'compare'>('engineer');
   const [analysisResult, setAnalysisResult] = useState<string>('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisType, setAnalysisType] = useState<string>('');
+
+  // Comparison State
+  const [selectedCompareRuleId, setSelectedCompareRuleId] = useState<string>('');
+  const [comparisonResult, setComparisonResult] = useState<string>('');
+  const [isComparing, setIsComparing] = useState(false);
   
   // Maximize State
   const [maximizedPanel, setMaximizedPanel] = useState<'INPUT' | 'STRUCTURE' | 'OUTPUT' | null>(null);
 
-  // Resize State
-  const [leftRatio, setLeftRatio] = useState(0.55);
+  // Tab Close Confirmation State
+  const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
+
+  // Resize State - 50:50 default
+  const [leftRatio, setLeftRatio] = useState(0.5);
   const [isResizing, setIsResizing] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const isResizingRef = useRef(false);
 
   const startResizing = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
+    isResizingRef.current = true;
     setIsResizing(true);
   }, []);
 
   const stopResizing = useCallback(() => {
+    isResizingRef.current = false;
     setIsResizing(false);
   }, []);
 
   const resize = useCallback((e: MouseEvent) => {
-    if (isResizing && containerRef.current) {
-      const containerRect = containerRef.current.getBoundingClientRect();
-      // Calculate offset relative to container
-      const newWidth = e.clientX - containerRect.left;
-      // Convert to ratio
-      const ratio = newWidth / containerRect.width;
-      // Clamp (min 20%, max 80%)
-      const clamped = Math.max(0.2, Math.min(0.8, ratio));
-      setLeftRatio(clamped);
-    }
-  }, [isResizing]);
+    if (!isResizingRef.current || !containerRef.current) return;
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const newWidth = e.clientX - containerRect.left;
+    const ratio = newWidth / containerRect.width;
+    const clamped = Math.max(0.2, Math.min(0.8, ratio));
+    setLeftRatio(clamped);
+  }, []);
 
   useEffect(() => {
     if (isResizing) {
       window.addEventListener('mousemove', resize);
       window.addEventListener('mouseup', stopResizing);
       document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none'; // Prevent text selection
+      document.body.style.userSelect = 'none';
     } else {
       window.removeEventListener('mousemove', resize);
       window.removeEventListener('mouseup', stopResizing);
@@ -206,11 +214,12 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
              // Check if active structure still exists in storage (wasn't deleted)
              const existsInStorage = currentStructures.some((s: StructureSessionData) => s.id === activeStructureId);
              
-             if (existsInStorage || currentStructures.length === 0) {
+             if (existsInStorage) {
+                 // Update only storage, do NOT call setStructuresList here
+                 // to avoid overwriting changes from handleCloseTab/handleCreateNewTab
                  const newStructures = currentStructures.map((s: StructureSessionData) => s.id === activeStructureId ? saveData : s);
                  const newData = { ...session.data, structures: newStructures };
                  saveSession(sessionId, 'PROJECT', newData, session.title);
-                 setStructuresList(newStructures);
              }
           }
       }, 1000);
@@ -240,11 +249,17 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
 
   const handleCloseTab = (e: React.MouseEvent, id: string) => {
       e.stopPropagation();
-      if (!confirm('このタブを閉じますか？データは削除されます。')) return;
-      
+      setPendingCloseTabId(id);
+  };
+
+  const confirmCloseTab = () => {
+      if (!pendingCloseTabId) return;
+      const id = pendingCloseTabId;
+      setPendingCloseTabId(null);
+
       // 1. Calculate new list from STATE (to ensure visual consistency)
       const newStructures = structuresList.filter(s => s.id !== id);
-      
+
       // 2. Determine next active ID if we are closing the active one
       let nextId = activeStructureId;
       if (activeStructureId === id) {
@@ -261,7 +276,7 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
               }
           }
       }
-      
+
       // 3. Switch ID FIRST to prevent "active ID missing from list" issues during render
       if (nextId !== activeStructureId) {
           onActiveIdChange(nextId || '');
@@ -275,8 +290,12 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
           const newData = { ...currentData, structures: newStructures };
           saveSession(sessionId, 'PROJECT', newData, session.title);
       }
-      
+
       setStructuresList(newStructures);
+  };
+
+  const cancelCloseTab = () => {
+      setPendingCloseTabId(null);
   };
 
   const handleDecompose = async () => {
@@ -330,8 +349,8 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
 
     } catch (err: any) {
       console.error(err);
-      if (err.message && err.message.includes("API_KEY")) {
-        setError("APIキーが設定されていません。環境変数 'API_KEY' を確認してください。");
+      if (err instanceof GeminiError) {
+        setError(err.message);
       } else {
         setError("テキストの構造化に失敗しました。しばらく待ってから再度お試しください。");
       }
@@ -349,9 +368,13 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
     try {
       const text = await recompileStructureToText(state.rootNode);
       setState(prev => ({ ...prev, recompiledText: text }));
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setError("再構築に失敗しました。");
+      if (err instanceof GeminiError) {
+        setError(err.message);
+      } else {
+        setError("再構築に失敗しました。");
+      }
     } finally {
       setState(prev => ({ ...prev, isRecompiling: false }));
     }
@@ -368,9 +391,13 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
     try {
       const result = await analyzeLegalText(type, state.rawText, state.rootNode);
       setAnalysisResult(result);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setError("分析に失敗しました。");
+      if (err instanceof GeminiError) {
+        setError(err.message);
+      } else {
+        setError("分析に失敗しました。");
+      }
     } finally {
       setIsAnalyzing(false);
     }
@@ -386,9 +413,13 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
     try {
       const { imageUrl, captions } = await generateLegalVisualization(state.rootNode);
       setState(prev => ({ ...prev, comicImageUrl: imageUrl, comicCaptions: captions }));
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setError("画像の生成に失敗しました。");
+      if (err instanceof GeminiError) {
+        setError(err.message);
+      } else {
+        setError("画像の生成に失敗しました。");
+      }
     } finally {
       setState(prev => ({ ...prev, isGeneratingComic: false }));
     }
@@ -415,6 +446,36 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
   
   const toggleMaximize = (panel: 'INPUT' | 'STRUCTURE' | 'OUTPUT') => {
     setMaximizedPanel(prev => prev === panel ? null : panel);
+  };
+
+  const handleCompare = async () => {
+    if (!state.rawText || !selectedCompareRuleId) return;
+
+    const selectedRule = availableRules.find(r => r.id === selectedCompareRuleId);
+    if (!selectedRule) return;
+
+    setError(null);
+    setIsComparing(true);
+    setComparisonResult('');
+
+    try {
+      const result = await compareRules({
+        baseText: state.rawText,
+        baseName: structuresList.find(s => s.id === activeStructureId)?.title || '現在の条文',
+        compareText: selectedRule.content,
+        compareName: selectedRule.name
+      });
+      setComparisonResult(result);
+    } catch (err: any) {
+      console.error(err);
+      if (err instanceof GeminiError) {
+        setError(err.message);
+      } else {
+        setError("比較分析に失敗しました。");
+      }
+    } finally {
+      setIsComparing(false);
+    }
   };
 
   // --- Tree Manipulation Logic ---
@@ -570,10 +631,33 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
         </div>
       )}
 
+      {/* Close Tab Confirmation Toast */}
+      {pendingCloseTabId && (
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 bg-amber-50 text-amber-900 px-4 py-3 rounded-lg shadow-lg border border-amber-200 flex items-center gap-3 max-w-md animate-in fade-in slide-in-from-top-4 duration-200">
+          <AlertTriangle className="w-5 h-5 shrink-0 text-amber-500" />
+          <p className="text-sm font-medium">このタブを閉じますか？</p>
+          <div className="flex gap-2 ml-2">
+            <button
+              onClick={confirmCloseTab}
+              className="px-3 py-1 text-xs font-medium bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors"
+            >
+              閉じる
+            </button>
+            <button
+              onClick={cancelCloseTab}
+              className="px-3 py-1 text-xs font-medium bg-white text-amber-700 border border-amber-300 rounded hover:bg-amber-100 transition-colors"
+            >
+              キャンセル
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* LEFT PANE: Input & Structure */}
-      <div 
+      <div
         className={`
-          flex-col gap-4 min-w-0 transition-all duration-300
+          flex-col gap-4 min-w-0
+          ${isResizing ? '' : 'transition-all duration-300'}
           ${(maximizedPanel && maximizedPanel !== 'INPUT' && maximizedPanel !== 'STRUCTURE') ? 'hidden' : 'flex'}
         `}
         style={{
@@ -708,7 +792,8 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
 
       {/* RIGHT PANE: Output (Tabs) */}
       <div className={`
-        bg-white rounded-xl shadow-sm border border-slate-200 flex-col overflow-hidden min-w-0 transition-all duration-300
+        bg-white rounded-xl shadow-sm border border-slate-200 flex-col overflow-hidden min-w-0
+        ${isResizing ? '' : 'transition-all duration-300'}
         ${(maximizedPanel && maximizedPanel !== 'OUTPUT') ? 'hidden' : 'flex flex-1'}
       `}>
         <div className="border-b border-slate-200 flex shrink-0 items-center pr-2">
@@ -738,13 +823,24 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
             <button
               onClick={() => setActiveTab('visualize')}
               className={`flex-1 py-3 text-xs font-bold uppercase tracking-wide flex items-center justify-center gap-2 transition-colors ${
-                activeTab === 'visualize' 
-                  ? 'bg-white text-orange-700 border-b-2 border-orange-500' 
+                activeTab === 'visualize'
+                  ? 'bg-white text-orange-700 border-b-2 border-orange-500'
                   : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
               }`}
             >
               <ImageIcon className="w-4 h-4" />
               視覚化
+            </button>
+            <button
+              onClick={() => setActiveTab('compare')}
+              className={`flex-1 py-3 text-xs font-bold uppercase tracking-wide flex items-center justify-center gap-2 transition-colors ${
+                activeTab === 'compare'
+                  ? 'bg-white text-cyan-700 border-b-2 border-cyan-500'
+                  : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
+              }`}
+            >
+              <GitCompare className="w-4 h-4" />
+              比較
             </button>
           </div>
           <button onClick={() => toggleMaximize('OUTPUT')} className="ml-2 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded shrink-0">
@@ -792,7 +888,7 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
         {/* TAB: Analysis (Deep Dive) */}
         {activeTab === 'analyze' && (
           <div className="flex flex-col h-full">
-            <div className="p-4 grid grid-cols-2 gap-2 border-b border-slate-100 bg-violet-50/20 shrink-0">
+            <div className="p-4 flex flex-wrap gap-2 border-b border-slate-100 bg-violet-50/20 shrink-0">
               <Button 
                 variant="outline" 
                 size="sm" 
@@ -838,20 +934,50 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
                 <GitPullRequest className={`w-4 h-4 mr-2 ${analysisType === 'EXTENSION' ? 'text-rose-600' : 'text-rose-500'}`} />
                 発展的検討
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={() => handleAnalyze('RELATED')} 
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleAnalyze('RELATED')}
                 isLoading={isAnalyzing && analysisType === 'RELATED'}
                 disabled={isAnalyzing || !state.rawText}
                 className={`justify-start transition-all ${
-                  analysisType === 'RELATED' 
-                    ? 'bg-slate-100 border-slate-400 text-slate-900 ring-1 ring-slate-400' 
+                  analysisType === 'RELATED'
+                    ? 'bg-slate-100 border-slate-400 text-slate-900 ring-1 ring-slate-400'
                     : 'hover:bg-slate-100 hover:border-slate-300'
                 }`}
               >
                 <Link className={`w-4 h-4 mr-2 ${analysisType === 'RELATED' ? 'text-slate-700' : 'text-slate-500'}`} />
                 関連条文
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleAnalyze('GLOSSARY')}
+                isLoading={isAnalyzing && analysisType === 'GLOSSARY'}
+                disabled={isAnalyzing || !state.rawText}
+                className={`justify-start transition-all ${
+                  analysisType === 'GLOSSARY'
+                    ? 'bg-teal-50 border-teal-400 text-teal-900 ring-1 ring-teal-400'
+                    : 'hover:bg-teal-50 hover:border-teal-200'
+                }`}
+              >
+                <BookOpen className={`w-4 h-4 mr-2 ${analysisType === 'GLOSSARY' ? 'text-teal-600' : 'text-teal-500'}`} />
+                用語解説
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleAnalyze('AMENDMENT')}
+                isLoading={isAnalyzing && analysisType === 'AMENDMENT'}
+                disabled={isAnalyzing || !state.rawText}
+                className={`justify-start transition-all ${
+                  analysisType === 'AMENDMENT'
+                    ? 'bg-purple-50 border-purple-400 text-purple-900 ring-1 ring-purple-400'
+                    : 'hover:bg-purple-50 hover:border-purple-200'
+                }`}
+              >
+                <Scale className={`w-4 h-4 mr-2 ${analysisType === 'AMENDMENT' ? 'text-purple-600' : 'text-purple-500'}`} />
+                改正シミュレーション
               </Button>
             </div>
             
@@ -862,6 +988,8 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
                       analysisType === 'EXAMPLE' ? 'bg-amber-50/50 border-amber-100' :
                       analysisType === 'PARAPHRASE' ? 'bg-blue-50/50 border-blue-100' :
                       analysisType === 'EXTENSION' ? 'bg-rose-50/50 border-rose-100' :
+                      analysisType === 'GLOSSARY' ? 'bg-teal-50/50 border-teal-100' :
+                      analysisType === 'AMENDMENT' ? 'bg-purple-50/50 border-purple-100' :
                       'bg-slate-50/50 border-slate-100'
                     }`}>
                       <div className="text-slate-800 text-sm leading-relaxed">
@@ -962,6 +1090,76 @@ export const StructureLab: React.FC<StructureLabProps> = ({ sessionId, activeStr
             </div>
           </>
         )}
+
+        {/* TAB: Compare */}
+        {activeTab === 'compare' && (
+          <div className="flex flex-col h-full">
+            <div className="p-4 border-b border-slate-100 bg-cyan-50/20 shrink-0">
+              <div className="flex items-center gap-3">
+                <select
+                  value={selectedCompareRuleId}
+                  onChange={e => setSelectedCompareRuleId(e.target.value)}
+                  className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  disabled={availableRules.length === 0}
+                >
+                  <option value="">比較するルールを選択...</option>
+                  {availableRules.map(rule => (
+                    <option key={rule.id} value={rule.id}>
+                      {rule.name} ({rule.organization})
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size="sm"
+                  onClick={handleCompare}
+                  isLoading={isComparing}
+                  disabled={!state.rawText || !selectedCompareRuleId || isComparing}
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white shrink-0"
+                >
+                  <GitCompare className="w-4 h-4 mr-1" />
+                  比較分析
+                </Button>
+              </div>
+              {availableRules.length === 0 && (
+                <p className="text-xs text-slate-400 mt-2">
+                  サイドバーの「ルールライブラリ」からルールを登録してください。
+                </p>
+              )}
+            </div>
+
+            <div className="flex-1 p-6 overflow-y-auto">
+              {comparisonResult ? (
+                <div className="prose prose-slate prose-sm max-w-none">
+                  <div className="p-4 border rounded-lg bg-cyan-50/50 border-cyan-100">
+                    <div className="text-slate-800 text-sm leading-relaxed">
+                      <ReactMarkdown>
+                        {comparisonResult}
+                      </ReactMarkdown>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center text-slate-400">
+                  {isComparing ? (
+                    <div className="flex flex-col items-center animate-pulse">
+                      <Loader2 className="w-12 h-12 mb-3 text-cyan-400 animate-spin" />
+                      <p className="text-sm">ルールを比較分析中...</p>
+                    </div>
+                  ) : (
+                    <>
+                      <GitCompare className="w-12 h-12 mb-3 opacity-20" />
+                      <p className="text-sm text-center">
+                        現在の条文と登録ルールを比較して<br/>
+                        相違点・優先関係を分析します
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
 
       </div>
     </div>

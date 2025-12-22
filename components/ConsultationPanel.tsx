@@ -1,17 +1,26 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, User, Bot, Sparkles, GitBranch } from 'lucide-react';
+import { Send, User, Bot, Sparkles, GitBranch, BookMarked, Building2, Landmark, FileText, ScrollText } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import { Message, ChatState, UnifiedProjectData } from '../types';
-import { streamChatResponse } from '../services/geminiService';
+import { Message, ChatState, UnifiedProjectData, RegisteredRule, RuleCategory } from '../types';
+import { streamChatResponse, RagContext } from '../services/geminiService';
 import { getSession, saveSession } from '../services/storageService';
 import { Button } from './Button';
+
+const CATEGORY_ICONS: Record<RuleCategory, React.ReactNode> = {
+  [RuleCategory.MUNICIPAL]: <Landmark className="w-3 h-3" />,
+  [RuleCategory.CORPORATE]: <Building2 className="w-3 h-3" />,
+  [RuleCategory.INTERNAL]: <ScrollText className="w-3 h-3" />,
+  [RuleCategory.CONTRACT]: <FileText className="w-3 h-3" />,
+  [RuleCategory.OTHER]: <BookMarked className="w-3 h-3" />,
+};
 
 interface ConsultationPanelProps {
   sessionId: string;
   onAnalyze: (text: string) => void;
+  selectedRules?: RegisteredRule[];
 }
 
-export const ConsultationPanel: React.FC<ConsultationPanelProps> = ({ sessionId, onAnalyze }) => {
+export const ConsultationPanel: React.FC<ConsultationPanelProps> = ({ sessionId, onAnalyze, selectedRules = [] }) => {
   const [state, setState] = useState<ChatState>({
     messages: [],
     isLoading: false
@@ -97,15 +106,22 @@ export const ConsultationPanel: React.FC<ConsultationPanelProps> = ({ sessionId,
         messages: [...prev.messages, { id: botMsgId, role: 'model', content: '', timestamp: Date.now(), isThinking: true }]
       }));
 
+      // Convert selected rules to RAG context
+      const ragContexts: RagContext[] = selectedRules.map(rule => ({
+        name: rule.name,
+        organization: rule.organization,
+        content: rule.content
+      }));
+
       await streamChatResponse(history, userMsg.content, (chunk) => {
         responseText += chunk;
         setState(prev => ({
           ...prev,
-          messages: prev.messages.map(m => 
+          messages: prev.messages.map(m =>
             m.id === botMsgId ? { ...m, content: responseText, isThinking: false } : m
           )
         }));
-      });
+      }, ragContexts);
     } catch (error) {
       console.error(error);
       setState(prev => ({
@@ -127,6 +143,25 @@ export const ConsultationPanel: React.FC<ConsultationPanelProps> = ({ sessionId,
   return (
     <div className="flex flex-col h-full max-w-4xl mx-auto w-full p-4 md:p-6">
       <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+        {/* RAG Source Indicator */}
+        {selectedRules.length > 0 && (
+          <div className="px-4 py-2 bg-indigo-50 border-b border-indigo-100 flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-medium text-indigo-700 flex items-center gap-1">
+              <BookMarked className="w-3 h-3" />
+              参照ルール:
+            </span>
+            {selectedRules.map(rule => (
+              <span
+                key={rule.id}
+                className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-indigo-200 rounded-full text-[10px] font-medium text-indigo-700"
+              >
+                {CATEGORY_ICONS[rule.category]}
+                {rule.name}
+              </span>
+            ))}
+          </div>
+        )}
+
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 space-y-6">
           {state.messages.map((msg) => (
             <div key={msg.id} className={`flex gap-4 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>

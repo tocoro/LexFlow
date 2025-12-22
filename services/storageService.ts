@@ -1,7 +1,8 @@
-import { SavedSession, SessionType } from '../types';
+import { SavedSession, SessionType, RegisteredRule, RuleCategory } from '../types';
 
 const STORAGE_KEY_META = 'lexflow_sessions_meta'; // Stores the list of sessions (metadata)
 const STORAGE_KEY_OLD = 'lexflow_sessions'; // Legacy key for migration
+const STORAGE_KEY_RULES = 'lexflow_rules'; // Stores registered rules
 
 // Helper to migrate legacy monolithic storage to split storage
 const migrateIfNeeded = () => {
@@ -171,4 +172,73 @@ export const deleteSession = (id: string) => {
 
 export const createSessionId = () => {
   return Date.now().toString(36) + Math.random().toString(36).substr(2);
+};
+
+// ============ Rule Library Functions ============
+
+export const getRules = (): RegisteredRule[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_RULES);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error("Failed to load rules", e);
+    return [];
+  }
+};
+
+export const getRule = (id: string): RegisteredRule | undefined => {
+  const rules = getRules();
+  return rules.find(r => r.id === id);
+};
+
+export const saveRule = (rule: Omit<RegisteredRule, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): RegisteredRule => {
+  const rules = getRules();
+  const now = Date.now();
+
+  if (rule.id) {
+    // Update existing
+    const index = rules.findIndex(r => r.id === rule.id);
+    if (index >= 0) {
+      const updated: RegisteredRule = {
+        ...rules[index],
+        ...rule,
+        id: rule.id,
+        updatedAt: now
+      };
+      rules[index] = updated;
+      localStorage.setItem(STORAGE_KEY_RULES, JSON.stringify(rules));
+      return updated;
+    }
+  }
+
+  // Create new
+  const newRule: RegisteredRule = {
+    ...rule,
+    id: createSessionId(),
+    createdAt: now,
+    updatedAt: now
+  };
+  rules.unshift(newRule);
+  localStorage.setItem(STORAGE_KEY_RULES, JSON.stringify(rules));
+  return newRule;
+};
+
+export const deleteRule = (id: string) => {
+  const rules = getRules().filter(r => r.id !== id);
+  localStorage.setItem(STORAGE_KEY_RULES, JSON.stringify(rules));
+};
+
+export const searchRules = (query: string): RegisteredRule[] => {
+  const rules = getRules();
+  const lowerQuery = query.toLowerCase();
+  return rules.filter(r =>
+    r.name.toLowerCase().includes(lowerQuery) ||
+    r.organization.toLowerCase().includes(lowerQuery) ||
+    r.content.toLowerCase().includes(lowerQuery) ||
+    (r.tags && r.tags.some(t => t.toLowerCase().includes(lowerQuery)))
+  );
+};
+
+export const getRulesByCategory = (category: RuleCategory): RegisteredRule[] => {
+  return getRules().filter(r => r.category === category);
 };

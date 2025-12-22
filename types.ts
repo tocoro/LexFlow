@@ -69,3 +69,23 @@ export interface UnifiedProjectData {
   messages: Message[];
   structures: StructureSessionData[];
 }
+
+// Rule Library Types
+export enum RuleCategory {
+  MUNICIPAL = 'MUNICIPAL',      // 地方自治体の条例
+  CORPORATE = 'CORPORATE',      // 企業の規則・規程
+  INTERNAL = 'INTERNAL',        // 内部規則
+  CONTRACT = 'CONTRACT',        // 契約書・約款
+  OTHER = 'OTHER'
+}
+
+export interface RegisteredRule {
+  id: string;
+  name: string;                 // ルール名（例：「〇〇市個人情報保護条例」）
+  category: RuleCategory;
+  organization: string;         // 組織名（例：「〇〇市」「株式会社〇〇」）
+  content: string;              // ルール本文
+  createdAt: number;
+  updatedAt: number;
+  tags?: string[];              // タグ（検索用）
+}
